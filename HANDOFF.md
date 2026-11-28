@@ -1,20 +1,23 @@
-# HANDOFF — supacon batch 4 (контрольная точка №3, 2026-11-20 MSK)
+# HANDOFF — supacon (checkpoint 2026-11-28, ~22:25 MSK, stop from Mikhail)
 
-## Состояние
-- Ветка `feat/backlog-batch4` содержит реальный код и unit-тесты для всех пунктов batch 4:
-  - п.1 звуки завершения фокус-блока (WebAudio: gong, bowl, chime), настройки, миграция, unit-тесты (`tests/audio.test.ts`, `tests/settings-sound.test.ts`) — [DONE]
-  - п.2 длительность дыхания в паузе (5с, 10с, 15с) с переключателем в заголовке — [DONE]
-  - п.4 метка истечения черновика (в пределах 24ч) на карточке восстановления — [DONE]
-  - п.6 Screen Wake Lock для фокус-блоков: мок navigator.wakeLock, безопасная работа при отсутствии API, автоматический повторный захват при visibilitychange (`src/platform/wake-lock.ts`, `tests/wake-lock.test.ts`) — [DONE]
-  - п.7 дата и версия сборки в Настройках: formatBuildInfo, UI в more.ts, vite.config.ts (`tests/settings-build.test.ts`) — [DONE]
-  - п.8 календарный экспорт .ics: RFC 5545 (CRLF, экранирование, UID, DTSTAMP UTC, перенос строк 75 октетов без повреждения UTF-8), кнопка в Настройках (`src/domain/ics.ts`, `src/ui/export.ts`, `src/ui/screens/more.ts`, `src/ui/controller.ts`, `tests/ics.test.ts`, `tests/export.test.ts`, `tests/settings-build.test.ts`) — [DONE]
-- В docs/BACKLOG.md пункты 1, 2, 3, 4, 6, 7, 8 помечены [DONE] при наличии кода и тестов.
-- docs/RC_REPORT.md дополнен разделом 9 (итоги Batch 4).
-- Все проверки пройдены локально:
-  - `npx tsc --noEmit` — 0 ошибок (зелёно).
-  - `npx vitest run` — 42 файла, 534 теста успешно пройдены (зелёно).
-- В main НЕ мержено, PR не создан (по регламенту).
+## State of main
+- `main` = v0.2.1 + PR #27 (strict CSP, merge `c675397`). Local gate on the CSP branch: typecheck OK, 552 unit / 43 files, build OK, E2E 80/80.
+- CSP lives in `src/security/csp.ts` (strict meta policy, header variant with `frame-ancestors 'none'`, dev variant, `cspPlugin()` in `vite.config.ts`, build only). Tests: `tests/csp.test.ts`, `e2e/csp.pwa.spec.ts`.
+- PR #23 (Hermes probes) closed without merge: its findings were already fixed in main (PR #24).
 
-## Следующие шаги
-1. Финальный гейт под `flock /tmp/heavy-gate.lock`: typecheck, unit, build, E2E (`NO_PROXY=127.0.0.1,localhost E2E_PORT=4621 E2E_PREVIEW_PORT=4622`); `git diff --stat origin/main -- src` в PR; PR в main; мерж только при зелёном гейте.
-2. Ждут Михаила: п.5 IndexedDB, боевой HTTPS/хостинг, приёмка на устройствах, предел дневника.
+## This branch: `feat/port-release-readiness` (WIP, NOT merged, no PR)
+Port of the useful parts of the stale `feat/release-readiness` (aimed at the never-shipped rc.1) onto current main. Main was merged in (no rebase/force).
+Done so far (Hermes step 1, partial): `tests/focus.test.ts`, `tests/offline-launch.test.ts`, `tests/pwa-update.test.ts`, extra cases in `tests/i18n.test.ts` / `tests/unfinished.test.ts`, small src fixes in `src/ui/focus.ts`, `src/ui/screens/more.ts`, `src/ui/screens/unfinished.ts`, `src/i18n/unfinished.ts`.
+Status: unit 574/574 pass (46 files). **`npm run typecheck` FAILS**: `tests/pwa-update.test.ts` imports `node:fs`/`node:path` but `@types/node` is not available to tsconfig (fix: add `@types/node` to devDependencies and `types`, or avoid node imports in that test). Build and E2E not run on this branch.
+Not ported yet: `e2e/batch4.spec.ts`, extra cases in `e2e/a11y.spec.ts`, bundle budget (`scripts/check-bundle-size.mjs`, `tests/bundle-size.test.ts`, npm script `check:bundle`), CHANGELOG.md and docs/RELEASE_CHECKLIST.md reflecting real versions 0.2.0/0.2.1 (no rc.1 narrative). Prompts: `~/agy-tasks/supacon-finish/port-tests.md`, `port-docs.md`.
+
+## Remaining plan (not started)
+1. Finish the port, fix typecheck, full local gate (typecheck, `npx vitest run`, build, `npm run check:bundle`, Playwright with `NO_PROXY=127.0.0.1,localhost E2E_PORT=4621 E2E_PREVIEW_PORT=4622`), PR + `gh pr merge --merge`.
+2. Hosting prep WITHOUT deploy: `public/_headers`, `vercel.json`, `deploy/nginx.conf.example`, `docs/HOSTING.md`, a test keeping them in sync with the CSP (prompt `hosting.md`).
+3. Hygiene: `npm audit fix` (no --force, only if gate stays green), HANDOFF update (prompt `hygiene.md`).
+
+## Executor notes
+- Executor is now Hermes (`--provider openrouter -m baidu/ernie-5.5-flash-preview:free --yolo -z`), runner `~/agy-tasks/supacon-finish/hermes-run.sh`. The shared Hermes gateway on the Mac returned "Gateway disconnected" / "Gateway starting: deadline" under load from other projects; port-tests ended `ok=0` (partial work committed). agy chain was stopped earlier.
+
+## Waiting for Mikhail
+IndexedDB migration (backlog item 5), production HTTPS address and hosting choice/deploy, device acceptance, journal size limit, any tags/releases (none created).
