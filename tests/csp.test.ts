@@ -73,6 +73,12 @@ describe('Content Security Policy (CSP)', () => {
       expect(STRICT_CSP_DIRECTIVES['style-src']).toContain("'unsafe-inline'")
     })
 
+    it('font-src allows data: because Vite inlines small woff2 subsets as data URLs', () => {
+      expect(STRICT_CSP_DIRECTIVES['font-src']).toContain("'self'")
+      expect(STRICT_CSP_DIRECTIVES['font-src']).toContain('data:')
+      expect(STRICT_CSP_HEADER_DIRECTIVES['font-src']).toContain('data:')
+    })
+
     it('header variant contains frame-ancestors none while meta variant does not', () => {
       expect(STRICT_CSP_HEADER_DIRECTIVES['frame-ancestors']).toEqual(["'none'"])
       expect(STRICT_CSP_DIRECTIVES['frame-ancestors']).toBeUndefined()

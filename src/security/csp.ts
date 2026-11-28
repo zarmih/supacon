@@ -14,7 +14,9 @@ export type CspDirectives = Record<string, readonly string[] | string[] | string
  *   element.style properties set in src/ui/controller.ts.
  * - img-src 'self' data: blob:: Icons and manifest images are loaded from 'self'. data: and blob: URLs
  *   are permitted for inline SVGs/data URIs and blob object URLs created during export or previews.
- * - font-src 'self': Variable fonts (Literata, Manrope) are self-hosted and loaded from same-origin woff2 files.
+ * - font-src 'self' data:: Variable fonts (Literata, Manrope) are self-hosted and loaded from same-origin
+ *   woff2 files. data: is required because Vite inlines small woff2 subsets (< assetsInlineLimit) as
+ *   base64 data: URLs inside the bundled CSS @font-face rules.
  * - connect-src 'self': Local-only app with no backend API; service worker asset precaching and same-origin fetches only.
  * - media-src 'self' data: blob:: Audio chime synthesis in src/platform/audio.ts uses the Web Audio API;
  *   data: and blob: sources are allowed for dynamic audio buffers or media blobs if needed.
@@ -29,7 +31,7 @@ export const STRICT_CSP_DIRECTIVES: Readonly<Record<string, readonly string[]>> 
   'script-src': ["'self'"],
   'style-src': ["'self'", "'unsafe-inline'"],
   'img-src': ["'self'", 'data:', 'blob:'],
-  'font-src': ["'self'"],
+  'font-src': ["'self'", 'data:'],
   'connect-src': ["'self'"],
   'media-src': ["'self'", 'data:', 'blob:'],
   'worker-src': ["'self'"],
