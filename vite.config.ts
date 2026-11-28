@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { cspPlugin } from './src/security/csp.ts'
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
@@ -10,6 +11,7 @@ export default defineConfig({
     __BUILD_VERSION__: JSON.stringify(version),
   },
   plugins: [
+    cspPlugin(),
     VitePWA({
       // A waiting worker activates only when the person accepts the in-app prompt (see main.ts).
       registerType: 'prompt',
