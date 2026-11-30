@@ -630,6 +630,19 @@ export const en = {
     on: 'On',
     off: 'Off',
   },
+  storage: {
+    title: 'Keeping the record',
+    protected: 'Data is protected from clearing',
+    bestEffort: 'The browser may clear the data',
+    unavailable: 'Not available in this browser',
+    advice: 'Add Supacon to the home screen and export the record now and then.',
+    exportDue: 'There are new entries since the last export. Export JSON to keep a copy off this device.',
+    lastExport: (date: string) => `Last JSON export: ${date}`,
+    iosHintTitle: 'Keep the record on this iPhone',
+    iosHintBody:
+      'Safari may clear the data of a site that has not been opened for seven days. Add Supacon to the Home Screen: Share, then Add to Home Screen.',
+    iosHintClose: 'Got it',
+  },
   practice: {
     title: 'After the seven days',
     intro: 'The protocol showed you the shape of the impulse. Continuing is the same pause, with a rule you can live with.',

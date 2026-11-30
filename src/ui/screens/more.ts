@@ -228,6 +228,7 @@ export function settingsScreen(view: ViewModel): string {
   return `<section class="stack">
     <h1 id="step-title">${esc(dict.settingsScreen.title)}</h1>
     <p class="note">${esc(dict.settingsScreen.privacy)}</p>
+    ${storageStatus(view)}
     <div class="link-rows">
       <a href="#/triggers"><span>${esc(dict.triggerScreen.title)}</span></a>
       <a href="#/plan"><span>${esc(dict.settingsScreen.plan)}</span></a>
@@ -310,6 +311,22 @@ export function settingsScreen(view: ViewModel): string {
     <p class="muted">${formatBuildInfo()}</p>
     <p class="muted">${esc(dict.settingsScreen.install)}</p>
   </section>`
+}
+
+/** Whether the browser keeps the record, and a soft export reminder. No pop-ups. */
+export function storageStatus(view: ViewModel): string {
+  const { dict } = view
+  const state = view.protection
+  const line =
+    state === 'protected' ? dict.storage.protected : state === 'best-effort' ? dict.storage.bestEffort : state === 'unavailable' ? dict.storage.unavailable : null
+  if (line === null && !view.exportDue && !view.lastExportAt) return ''
+  return `<section class="panel storage-status" aria-labelledby="storage-title" data-protection="${esc(state ?? 'unknown')}">
+      <h2 id="storage-title">${esc(dict.storage.title)}</h2>
+      ${line === null ? '' : `<p data-storage="state">${esc(line)}</p>`}
+      ${state === 'best-effort' || state === 'unavailable' ? `<p class="muted">${esc(dict.storage.advice)}</p>` : ''}
+      ${view.exportDue ? `<p class="note" data-storage="export-due">${esc(dict.storage.exportDue)}</p>` : ''}
+      ${view.lastExportAt ? `<p class="muted">${esc(dict.storage.lastExport(localDate(new Date(view.lastExportAt))))}</p>` : ''}
+    </section>`
 }
 
 function langButton(value: string, label: string, current: string): string {
