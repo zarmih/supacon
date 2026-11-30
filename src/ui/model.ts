@@ -1,6 +1,7 @@
 import type { PauseDraft } from '../domain/pause'
 import type { AwarenessScore, Database } from '../domain/types'
 import type { Dict } from '../i18n/en'
+import type { Protection } from '../store/durability'
 import type { Route } from './route'
 
 export interface FormState {
@@ -36,6 +37,14 @@ export interface ViewModel {
   draftStored?: boolean
   /** A new version is waiting and this is a safe moment to reload into it. */
   updateReady?: boolean
+  /** Whether the browser protects the data from clearing; null while unknown. */
+  protection?: Protection | null
+  /** New records the last JSON export does not hold, and more than three days have passed. */
+  exportDue?: boolean
+  /** Time of the last JSON export on this device (ms), or null. */
+  lastExportAt?: number | null
+  /** Safari on iOS in a tab: show the install and seven-day hint until it is closed. */
+  installHint?: boolean
 }
 
 export function emptyForm(): FormState {

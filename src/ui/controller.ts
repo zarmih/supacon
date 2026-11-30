@@ -76,6 +76,8 @@ import {
   type KeyValue,
 } from '../store/storage'
 import { createSync, same } from '../store/merge'
+import { createPersistRequester, persisted, storageManager, type Protection } from '../store/durability'
+import { DEVICE_KEY, displayEnv, exportDue, needsInstallHint, readDevice, recordCount, writeDevice, type DeviceState } from '../store/device'
 import { clearDraft, DRAFT_KEY, migrateLegacyDraft, readDraft, writeDraft } from '../store/draft'
 import { emptyForm, type FormState, type ViewModel } from './model'
 import { render, renderStorageUnavailable } from './render'
@@ -115,6 +117,8 @@ interface App {
   draftStored: boolean
   /** A waiting service worker; `apply` activates it and reloads. Null when there is none or it was put off. */
   update: { apply: () => void } | null
+  /** Eviction protection as the browser last reported it; null until known. */
+  protection: Protection | null
 }
 
 export interface AppHandle {
@@ -165,7 +169,11 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
     conflict: null,
     draftStored: true,
     update: null,
+    protection: null,
   }
+  let device = readDevice(kv)
+  const storage = storageManager()
+  const requestPersist = createPersistRequester(storage)
   migrateLegacyDraft(kv, sessionKeyValue())
   const tabs = createSync(kv, app.db)
   let flashHold = false
@@ -222,7 +230,39 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
     conflict: app.conflict,
     draftStored: app.draftStored,
     updateReady: app.update !== null && safeToUpdate(),
+    protection: app.protection,
+    exportDue: exportDue(device, app.db, app.now),
+    lastExportAt: device.lastExportAt,
+    installHint: app.db.onboardingComplete && needsInstallHint(displayEnv(), device),
   })
+
+  /** Another tab may have changed the device state; start from what is stored, not from this tab's copy. */
+  const updateDevice = (patch: Partial<DeviceState>): void => {
+    device = { ...readDevice(kv), ...patch }
+    writeDevice(kv, device)
+  }
+
+  const showProtection = (state: Protection): void => {
+    const changed = app.protection !== state
+    app.protection = state
+    if (changed && app.route.name === 'settings') draw()
+  }
+
+  /**
+   * Protection is requested once per device, after onboarding: asking on the very first open would
+   * mean asking before there is anything to keep. Later visits only read the current state.
+   */
+  const settleProtection = (): void => {
+    if (!app.db.onboardingComplete) return
+    device = readDevice(kv)
+    if (device.since === null) updateDevice({ since: Date.now() })
+    if (device.persistAsked) {
+      void persisted(storage).then(showProtection)
+      return
+    }
+    updateDevice({ persistAsked: true })
+    void requestPersist().then(showProtection)
+  }
 
   /**
    * An update reloads the page. Offer it only when a reload cannot cost anything: no pause on
@@ -560,6 +600,8 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
       const kind = app.confirm
       app.confirm = null
       if (kind === 'erase') {
+        // The exported copy described the erased record; a new record starts its own reminder clock.
+        updateDevice({ lastExportAt: null, exportedRecords: 0, since: null })
         app.db = emptyDatabase()
         app.presets = []
         app.customs = []
@@ -584,6 +626,7 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
             app.storageError = false
             app.flash = dict().flash.imported
             flashHold = true
+            settleProtection()
             go('#/today')
           } catch (error) {
             app.storageError = true
@@ -614,6 +657,7 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
       if (triggers.length === 0) return
       app.db = completeOnboarding(app.db, { triggers, path, now: new Date() })
       persist()
+      settleProtection()
       go('#/today')
       return
     }
@@ -1250,6 +1294,13 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
     }
     if (action === 'export') {
       exportJson(app.db)
+      updateDevice({ lastExportAt: Date.now(), exportedRecords: recordCount(app.db) })
+      draw()
+      return
+    }
+    if (action === 'close-install-hint') {
+      updateDevice({ installHintClosed: true })
+      draw()
       return
     }
     if (action === 'export-diary') {
@@ -1601,6 +1652,11 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
       if (app.route.name !== 'pause') draw()
       return
     }
+    if (event.key === DEVICE_KEY) {
+      device = readDevice(kv)
+      if (app.route.name === 'settings' || app.route.name === 'today') draw()
+      return
+    }
     if (event.key !== STORAGE_KEY) return
     // Merge, never write back: the other tab already saved, so no echo loop.
     const before = app.db
@@ -1653,6 +1709,7 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
 
   settleDraft()
   sync()
+  settleProtection()
   draw()
   const initialFocus = activeFocus(app.db)
   if (initialFocus && focusEndsAt(initialFocus) <= Date.now()) {

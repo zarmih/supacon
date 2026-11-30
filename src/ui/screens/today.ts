@@ -26,6 +26,17 @@ import { dayCompareLine, reportLink } from './report'
 import { recoveryCard } from './unfinished'
 import { breakCard, experimentTodayCard } from './week'
 
+/** Safari on iOS in a tab: the seven-day rule can clear the record. Closed once, gone for good. */
+function installHintCard(view: ViewModel): string {
+  if (!view.installHint) return ''
+  const { dict } = view
+  return `<section class="card install-hint" data-card="installHint" aria-labelledby="install-hint-title">
+      <h2 id="install-hint-title">${esc(dict.storage.iosHintTitle)}</h2>
+      <p class="muted">${esc(dict.storage.iosHintBody)}</p>
+      <button type="button" class="text-btn" data-action="close-install-hint">${esc(dict.storage.iosHintClose)}</button>
+    </section>`
+}
+
 export function todayScreen(view: ViewModel): string {
   const { db, dict, now } = view
   const today = localDate(new Date(now))
@@ -64,6 +75,7 @@ export function todayScreen(view: ViewModel): string {
     <h1 id="step-title">${esc(dict.intentions[intentionId(day, phase)])}</h1>
     ${view.flash ? `<p class="flash" role="status">${esc(view.flash)}</p>` : ''}
     ${recoveryCard(view)}
+    ${installHintCard(view)}
     ${breakCard(view)}
 
     ${
