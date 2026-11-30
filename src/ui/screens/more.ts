@@ -4,7 +4,7 @@ import type { FocusSound, PracticeMode } from '../../domain/types'
 import { diagnosisDate, dayNumber, phaseFor } from '../../domain/protocol'
 import { addDays, localDate } from '../../domain/time'
 import { esc, triggerName } from '../html'
-import type { ViewModel } from '../model'
+import type { SnapshotRow, ViewModel } from '../model'
 import { reportLink } from './report'
 
 const SESSION_CAPS = [0, 1, 2, 3, 4, 5, 6]
@@ -21,6 +21,7 @@ export function onboardingScreen(view: ViewModel): string {
     <p class="kicker">${esc(dict.onboarding.kicker)}</p>
     <h1 id="step-title">${esc(dict.onboarding.title)}</h1>
     <p class="lede">${esc(dict.onboarding.lede)}</p>
+    ${snapshotOfferCard(view)}
     <section>
       <h2>${esc(dict.onboarding.pulls)}</h2>
       <p class="muted">${esc(dict.onboarding.pullsHelp)}</p>
@@ -301,6 +302,7 @@ export function settingsScreen(view: ViewModel): string {
       <p class="muted" style="font-size: 0.85rem; margin: -0.25rem 0 0.25rem;">${esc(dict.settingsScreen.exportScopeNote)}</p>
       <button type="button" class="choice" data-action="import">${esc(dict.settingsScreen.import)}</button>
       <input id="import-file" type="file" accept="application/json" hidden />
+      ${snapshotList(view)}
       ${view.hasBackup ? `<button type="button" class="choice" data-action="restore-backup">${esc(dict.settingsScreen.restoreBackup)}</button>` : ''}
       ${view.installReady ? `<button type="button" class="choice" data-action="install">${esc(dict.settingsScreen.installReady)}</button>` : `<p class="muted">${esc(dict.settingsScreen.installHelp)}</p>`}
       <button type="button" class="choice" data-action="confirm" data-value="example">${esc(dict.settingsScreen.example)}</button>
@@ -310,6 +312,56 @@ export function settingsScreen(view: ViewModel): string {
     <p class="muted">${formatBuildInfo()}</p>
     <p class="muted">${esc(dict.settingsScreen.install)}</p>
   </section>`
+}
+
+/** `YYYY-MM-DD HH:MM` in the local zone. */
+export function snapshotTime(ms: number): string {
+  const date = new Date(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${localDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function snapshotKind(row: SnapshotRow, dict: ViewModel['dict']): string {
+  return row.kind === 'daily' ? dict.snapshots.kinds.daily : row.kind === 'pre-migration' ? dict.snapshots.kinds.preMigration : dict.snapshots.kinds.preImport
+}
+
+/** Onboarding stands in for an unreadable record; an intact snapshot is offered before starting over. */
+function snapshotOfferCard(view: ViewModel): string {
+  const row = view.snapshotOffer
+  if (!row) return ''
+  const { dict } = view
+  return `<section class="card snapshot-offer" aria-labelledby="snapshot-offer-title">
+      <h2 id="snapshot-offer-title">${esc(dict.snapshots.offerTitle)}</h2>
+      <p>${esc(dict.snapshots.offerBody(snapshotTime(row.createdAt), dict.snapshots.entries(row.records)))}</p>
+      <button type="button" class="btn primary block" data-action="snapshot-offer">${esc(dict.snapshots.offerRestore)}</button>
+    </section>`
+}
+
+export function snapshotList(view: ViewModel): string {
+  const { dict } = view
+  if (view.snapshots === undefined) return ''
+  const body =
+    view.snapshots === null
+      ? `<p class="muted" data-snapshots="unavailable">${esc(dict.snapshots.unavailable)}</p>`
+      : view.snapshots.length === 0
+        ? `<p class="muted" data-snapshots="none">${esc(dict.snapshots.none)}</p>`
+        : `<ul class="snapshot-list">${view.snapshots
+            .map(
+              (row) => `<li data-snapshot="${esc(row.id)}">
+                <span>${esc(snapshotTime(row.createdAt))} · ${esc(snapshotKind(row, dict))} · ${esc(dict.snapshots.entries(row.records))}</span>
+                ${
+                  row.valid
+                    ? `<button type="button" class="btn ghost slim" data-action="snapshot-restore" data-value="${esc(row.id)}" aria-label="${esc(`${dict.snapshots.restore}: ${snapshotTime(row.createdAt)}`)}">${esc(dict.snapshots.restore)}</button>`
+                    : `<span class="muted">${esc(dict.snapshots.damaged)}</span>`
+                }
+              </li>`,
+            )
+            .join('')}</ul>`
+  return `<section class="snapshots" aria-labelledby="snapshots-title">
+      <h2 id="snapshots-title">${esc(dict.snapshots.title)}</h2>
+      <p class="muted">${esc(dict.snapshots.help)}</p>
+      ${body}
+    </section>`
 }
 
 function langButton(value: string, label: string, current: string): string {

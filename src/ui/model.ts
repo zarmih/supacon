@@ -17,7 +17,7 @@ export interface ViewModel {
   pause: PauseDraft | null
   toast: string | null
   flash: string | null
-  confirm: 'erase' | 'restart' | 'example' | 'import' | null
+  confirm: 'erase' | 'restart' | 'example' | 'import' | 'snapshot' | null
   importPreview?: { pauseCount: number; dateRange?: string } | null
   installReady: boolean
   hasBackup?: boolean
@@ -36,6 +36,21 @@ export interface ViewModel {
   draftStored?: boolean
   /** A new version is waiting and this is a safe moment to reload into it. */
   updateReady?: boolean
+  /** Backup snapshots for the settings list; null when IndexedDB is unavailable, undefined while loading. */
+  snapshots?: SnapshotRow[] | null
+  /** The primary record and its backup were unreadable and this snapshot is intact. */
+  snapshotOffer?: SnapshotRow | null
+  /** The snapshot the restore dialog asks about. */
+  snapshotPending?: SnapshotRow | null
+}
+
+export interface SnapshotRow {
+  id: string
+  kind: 'daily' | 'pre-migration' | 'pre-import'
+  createdAt: number
+  records: number
+  /** False when the checksum or the document inside is wrong. */
+  valid: boolean
 }
 
 export function emptyForm(): FormState {
