@@ -76,8 +76,10 @@ import {
   type KeyValue,
 } from '../store/storage'
 import { createSync, same } from '../store/merge'
+import { countRecords, latestValid, listSnapshots, openSnapshot, openSnapshots, takeSnapshot, type Snapshot, type SnapshotKind, type SnapshotStore } from '../store/snapshots'
+import { SCHEMA_VERSION } from '../domain/types'
 import { clearDraft, DRAFT_KEY, migrateLegacyDraft, readDraft, writeDraft } from '../store/draft'
-import { emptyForm, type FormState, type ViewModel } from './model'
+import { emptyForm, type FormState, type SnapshotRow, type ViewModel } from './model'
 import { render, renderStorageUnavailable } from './render'
 import { parseHash, routeKey, type Route } from './route'
 import { FOCUS_MINUTES, PAUSE_SECONDS, POSTPONE_MINUTES, SESSION_CAPS, SESSION_MINUTES } from './screens/more'
@@ -115,6 +117,12 @@ interface App {
   draftStored: boolean
   /** A waiting service worker; `apply` activates it and reloads. Null when there is none or it was put off. */
   update: { apply: () => void } | null
+  /** Settings list; null when IndexedDB is unavailable, undefined until loaded. */
+  snapshots: SnapshotRow[] | null | undefined
+  /** An intact snapshot offered on start because the record and its backup were unreadable. */
+  snapshotOffer: { row: SnapshotRow; db: Database } | null
+  /** The snapshot the restore dialog is about. */
+  snapshotPending: SnapshotRow | null
 }
 
 export interface AppHandle {
@@ -134,7 +142,9 @@ const lists = {
 
 export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
   let initial: ReturnType<typeof loadOrRecover>
+  let startRaw: string | null = null
   try {
+    startRaw = kv.get(STORAGE_KEY)
     initial = loadOrRecover(kv)
   } catch {
     // Without a successful read we cannot distinguish a new profile from an existing journal.
@@ -165,6 +175,9 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
     conflict: null,
     draftStored: true,
     update: null,
+    snapshots: undefined,
+    snapshotOffer: null,
+    snapshotPending: null,
   }
   migrateLegacyDraft(kv, sessionKeyValue())
   const tabs = createSync(kv, app.db)
@@ -187,6 +200,7 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
   const persist = (): PersistResult => {
     try {
       app.db = tabs.write(app.db)
+      dailySnapshot()
       settleDraft()
       const hadError = app.storageError
       app.storageError = false
@@ -222,7 +236,88 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
     conflict: app.conflict,
     draftStored: app.draftStored,
     updateReady: app.update !== null && safeToUpdate(),
+    snapshots: app.snapshots,
+    snapshotOffer: app.snapshotOffer?.row ?? null,
+    snapshotPending: app.snapshotPending,
   })
+
+  // Backup snapshots (docs/design/idb-snapshots.md). IndexedDB is a fallback: every call is
+  // queued so writes never interleave, and every failure stays inside store/snapshots.
+  const snapshotStore: Promise<SnapshotStore | null> = openSnapshots(typeof indexedDB === 'undefined' ? null : indexedDB)
+  let snapshotQueue: Promise<unknown> = Promise.resolve()
+  const withSnapshots = <T>(work: (store: SnapshotStore | null) => Promise<T>): Promise<T> => {
+    const next = snapshotQueue.then(() => snapshotStore).then(work)
+    snapshotQueue = next.catch(() => undefined)
+    return next
+  }
+  let dailyDate: string | null = null
+  const snapshot = (kind: SnapshotKind, json: string | null): void => {
+    if (!json) return
+    void withSnapshots((store) => takeSnapshot(store, json, kind))
+  }
+  /** At most one daily attempt per local day and tab; takeSnapshot also checks the stored list. */
+  const dailySnapshot = (): void => {
+    const today = localDate(new Date())
+    if (dailyDate === today || app.db.demo || countRecords(app.db) === 0) return
+    dailyDate = today
+    snapshot('daily', kv.get(STORAGE_KEY))
+  }
+  const toRow = async (item: Snapshot): Promise<SnapshotRow> => ({
+    id: item.id,
+    kind: item.kind,
+    createdAt: item.createdAt,
+    records: item.records,
+    valid: (await openSnapshot(item)) !== null,
+  })
+  const refreshSnapshots = (): void => {
+    void withSnapshots(async (store) => {
+      if (!store) return null
+      return Promise.all((await listSnapshots(store)).map(toRow))
+    }).then((rows) => {
+      app.snapshots = rows
+      if (app.route.name === 'settings' && !app.confirm) draw()
+    })
+  }
+  const restoreFrom = (db: Database): void => {
+    try {
+      if (countRecords(app.db) > 0 && !app.db.demo) saveBackup(kv, app.db)
+      saveDb(kv, db)
+      tabs.reset(db)
+      app.db = db
+      app.snapshotOffer = null
+      app.snapshotPending = null
+      settleDraft()
+      app.storageError = false
+      app.flash = dict().snapshots.restored
+      flashHold = true
+      go('#/today')
+    } catch {
+      app.storageError = true
+      toast(dict().errors.storage)
+    }
+  }
+  const startSnapshots = (): void => {
+    let version: unknown = null
+    try {
+      version = startRaw ? (JSON.parse(startRaw) as { version?: unknown })?.version : null
+    } catch {
+      version = null
+    }
+    if (typeof version === 'number' && version < SCHEMA_VERSION) {
+      // The stored text as the older version wrote it, before the first save migrates it.
+      snapshot('pre-migration', startRaw)
+    }
+    if (initial.db === null && startRaw) {
+      // The record and its backup are both unreadable: look for an intact snapshot before onboarding.
+      void withSnapshots((store) => latestValid(store)).then(async (found) => {
+        if (!found || app.db.onboardingComplete) return
+        app.snapshotOffer = { row: await toRow(found.snapshot), db: found.db }
+        draw()
+      })
+      return
+    }
+    dailySnapshot()
+  }
 
   /**
    * An update reloads the page. Offer it only when a reload cannot cost anything: no pause on
@@ -374,6 +469,7 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
     const next = parseHash(location.hash || '#/today')
     const changed = routeKey(app.route) !== routeKey(next)
     app.route = next
+    if (changed && next.name === 'settings') refreshSnapshots()
     if (changed) {
       if (!flashHold) app.flash = null
       flashHold = false
@@ -537,7 +633,21 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
     if (element instanceof HTMLButtonElement && element.type !== 'submit') event.preventDefault()
     const copy = dict()
 
+    if (action === 'snapshot-restore') {
+      const row = app.snapshots?.find((entry) => entry.id === element.dataset.value && entry.valid)
+      if (row) {
+        app.snapshotPending = row
+        app.confirm = 'snapshot'
+        draw()
+      }
+      return
+    }
+    if (action === 'snapshot-offer') {
+      if (app.snapshotOffer) restoreFrom(app.snapshotOffer.db)
+      return
+    }
     if (action === 'confirm-cancel') {
+      app.snapshotPending = null
       app.confirm = null
       app.importPreview = null
       pendingImportDb = null
@@ -571,9 +681,23 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
         go('#/today')
       } else if (kind === 'example') {
         loadExample()
+      } else if (kind === 'snapshot') {
+        const row = app.snapshotPending
+        app.snapshotPending = null
+        if (row) {
+          void withSnapshots(async (store) => {
+            const item = (await listSnapshots(store)).find((entry) => entry.id === row.id)
+            return item ? openSnapshot(item) : null
+          }).then((db) => {
+            if (db) restoreFrom(db)
+            else toast(dict().snapshots.damaged)
+          })
+        }
+        draw()
       } else if (kind === 'import') {
         if (pendingImportDb) {
           try {
+            if (countRecords(app.db) > 0 && !app.db.demo) snapshot('pre-import', JSON.stringify(app.db))
             saveBackup(kv, app.db)
             tabs.reset(pendingImportDb)
             saveDb(kv, pendingImportDb)
@@ -1653,6 +1777,7 @@ export function startApp(root: HTMLElement, kv: KeyValue): AppHandle {
 
   settleDraft()
   sync()
+  startSnapshots()
   draw()
   const initialFocus = activeFocus(app.db)
   if (initialFocus && focusEndsAt(initialFocus) <= Date.now()) {

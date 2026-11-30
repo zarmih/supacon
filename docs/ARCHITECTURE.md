@@ -27,6 +27,8 @@ src/
     defaults.ts      default settings and the empty database
     mutate.ts        every state change as a pure function `(db, input) → new db` (structuredClone)
     storage.ts       KeyValue abstraction, load / save, schema normalisation and migration, backups, import inspection
+    snapshots.ts     backup snapshots in IndexedDB (7 daily, before migration, before import; SHA-256), see docs/design/idb-snapshots.md
+    diagnostics.ts   in-memory trail of storage failures the app survived (console only, nothing leaves the device)
   i18n/              en / ru dictionaries; `resolveLang` picks one from the setting and device language
   platform/          thin wrappers over browser APIs: audio, haptics, notifications, offline status
   ui/

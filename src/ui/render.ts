@@ -2,7 +2,7 @@ import { esc } from './html'
 import type { ViewModel } from './model'
 import { eveningScreen, focusScreen, journalScreen, missScreen, morningScreen, sessionScreen } from './screens/journal'
 import { insightsScreen } from './screens/insights'
-import { onboardingScreen, planScreen, practiceScreen, protocolScreen, settingsScreen, triggersScreen } from './screens/more'
+import { onboardingScreen, planScreen, practiceScreen, protocolScreen, settingsScreen, snapshotTime, triggersScreen } from './screens/more'
 import { pauseScreen } from './screens/pause'
 import { quickScreen } from './screens/quick'
 import { experimentScreen, weekReviewScreen } from './screens/week'
@@ -136,7 +136,13 @@ function confirm(view: ViewModel): string {
                 : dict.confirm.importBodyGeneric,
               yes: dict.confirm.importYes,
             }
-          : { title: dict.confirm.exampleTitle, body: dict.confirm.exampleBody, yes: dict.confirm.exampleYes }
+          : kind === 'snapshot' && view.snapshotPending
+            ? {
+                title: dict.snapshots.confirmTitle,
+                body: dict.snapshots.confirmBody(snapshotTime(view.snapshotPending.createdAt), dict.snapshots.entries(view.snapshotPending.records)),
+                yes: dict.snapshots.confirmYes,
+              }
+            : { title: dict.confirm.exampleTitle, body: dict.confirm.exampleBody, yes: dict.confirm.exampleYes }
   return `<div class="dialog-back" data-action="confirm-cancel">
     <div class="dialog card" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-body" tabindex="-1" data-action="stop">
       <h2 id="dialog-title">${esc(copy.title)}</h2>

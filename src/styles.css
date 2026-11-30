@@ -997,3 +997,9 @@ legend { color: var(--muted); padding: 0; }
   .btn.primary { border: 2px solid ButtonText; }
   .ring-value { stroke: Highlight; }
 }
+
+/* Backup snapshots in settings */
+.snapshots { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.4rem 0; }
+.snapshots h2 { font-size: 1rem; margin: 0; }
+.snapshot-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.snapshot-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; font-size: 0.9rem; }
